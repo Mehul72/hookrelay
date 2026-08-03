@@ -1,0 +1,12 @@
+{
+  "profile": "ingestion-only",
+  "events": 200,
+  "successful": 200,
+  "failed": 0,
+  "ingestion_throughput_per_second": 1878.309793165409,
+  "median_ingestion_latency_ms": 6.811,
+  "p95_ingestion_latency_ms": 43.892,
+  "p99_ingestion_latency_ms": 46.003,
+  "duration_ms": 107.036,
+  "payload_bytes": 1024
+}

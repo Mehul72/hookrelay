@@ -1,0 +1,182 @@
+# Full local HookRelay environment: `make up` (or `docker compose up -d --build`).
+#
+# Every image tag is pinned to an exact version. Reproducibility is part of the
+# benchmark story: a floating :latest would make recorded numbers meaningless.
+
+name: hookrelay
+
+x-app-env: &app-env
+  HOOKRELAY_ENV: development
+  HOOKRELAY_LOG_LEVEL: ${HOOKRELAY_LOG_LEVEL:-info}
+  HOOKRELAY_DATABASE_URL: postgres://hookrelay:hookrelay@postgres:5432/hookrelay?sslmode=disable
+  HOOKRELAY_KAFKA_BROKERS: kafka:9092
+  HOOKRELAY_KAFKA_TOPIC: hookrelay.deliveries
+  HOOKRELAY_KAFKA_PARTITIONS: "12"
+  HOOKRELAY_KAFKA_REPLICATION: "1"
+  HOOKRELAY_REDIS_ADDR: redis:6379
+  HOOKRELAY_MASTER_KEY: ${HOOKRELAY_MASTER_KEY:?set HOOKRELAY_MASTER_KEY (see .env.example)}
+  # The mock receiver lives on a private Docker network and speaks plain HTTP.
+  # Both switches are rejected by config validation when HOOKRELAY_ENV=production.
+  HOOKRELAY_ALLOW_PRIVATE_NETWORKS: "true"
+  HOOKRELAY_ALLOW_INSECURE_HTTP: "true"
+
+services:
+  postgres:
+    image: postgres:18.2-alpine3.22
+    environment:
+      POSTGRES_USER: hookrelay
+      POSTGRES_PASSWORD: hookrelay
+      POSTGRES_DB: hookrelay
+    command:
+      # The outbox and delivery tables are write-heavy; these are modest tuning
+      # values chosen so benchmark numbers are not dominated by default settings.
+      - postgres
+      - -c
+      - max_connections=300
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - synchronous_commit=on
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hookrelay -d hookrelay"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8.2.2-alpine3.22
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    # KRaft mode: no ZooKeeper, single combined broker+controller node.
+    image: bitnamilegacy/kafka:4.0.0
+    environment:
+      KAFKA_CFG_NODE_ID: "1"
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      # Topics are created explicitly by the API at start-up so the partition count
+      # is a reviewed decision rather than a broker default.
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_CFG_NUM_PARTITIONS: "12"
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports:
+      - "29092:29092"
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 40
+      start_period: 20s
+
+  mock-receiver:
+    build:
+      context: .
+      args:
+        SERVICE: mock-receiver
+    environment:
+      HOOKRELAY_RECEIVER_ADDR: ":9000"
+      HOOKRELAY_RECEIVER_MODE: ${HOOKRELAY_RECEIVER_MODE:-ok}
+      # Set by `make demo`, which reads the secret returned when the endpoint is
+      # registered through the API.
+      HOOKRELAY_RECEIVER_SECRET: ${HOOKRELAY_RECEIVER_SECRET:-dev-receiver-secret-change-me}
+      HOOKRELAY_LOG_LEVEL: ${HOOKRELAY_LOG_LEVEL:-info}
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health/live"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      args:
+        SERVICE: api
+    environment:
+      <<: *app-env
+      HOOKRELAY_API_ADDR: ":8080"
+      # The API mounts /metrics on its own listener, so no separate metrics port.
+      HOOKRELAY_METRICS_ADDR: ""
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  outbox-publisher:
+    build:
+      context: .
+      args:
+        SERVICE: outbox-publisher
+    environment:
+      <<: *app-env
+      HOOKRELAY_METRICS_ADDR: ":9101"
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    # Two instances prove FOR UPDATE SKIP LOCKED lets publishers run concurrently.
+    deploy:
+      replicas: 2
+
+  delivery-worker:
+    build:
+      context: .
+      args:
+        SERVICE: delivery-worker
+    environment:
+      <<: *app-env
+      HOOKRELAY_METRICS_ADDR: ":9102"
+      HOOKRELAY_WORKER_CONCURRENCY: ${HOOKRELAY_WORKER_CONCURRENCY:-32}
+      HOOKRELAY_LEASE_DURATION: ${HOOKRELAY_LEASE_DURATION:-60s}
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    # Two workers so rate limiting and duplicate-claim behaviour are exercised by
+    # the demo, not only by tests.
+    deploy:
+      replicas: 2
+
+  retry-scheduler:
+    build:
+      context: .
+      args:
+        SERVICE: retry-scheduler
+    environment:
+      <<: *app-env
+      HOOKRELAY_METRICS_ADDR: ":9103"
+    restart: unless-stopped
+    ports:
+      - "9103:9103"
+    depends_on:
+      api: {condition: service_healthy}
+
+volumes:
+  postgres-data:

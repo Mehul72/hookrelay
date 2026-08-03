@@ -1,0 +1,15 @@
+{
+  "profile": "recovery-drain",
+  "events": 1,
+  "successful": 1,
+  "failed": 0,
+  "ingestion_throughput_per_second": 52.38619100005239,
+  "delivery_throughput_per_second": 0.1704179685394466,
+  "median_ingestion_latency_ms": 13.952,
+  "p95_ingestion_latency_ms": 13.952,
+  "p99_ingestion_latency_ms": 13.952,
+  "successful_delivery_rate": 1,
+  "recovery_time_ms": 8270,
+  "duration_ms": 5887.014,
+  "payload_bytes": 1024
+}

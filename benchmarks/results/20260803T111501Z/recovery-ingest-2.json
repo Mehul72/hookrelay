@@ -1,0 +1,12 @@
+{
+  "profile": "recovery",
+  "events": 50,
+  "successful": 50,
+  "failed": 0,
+  "ingestion_throughput_per_second": 789.7911594726564,
+  "median_ingestion_latency_ms": 32.52,
+  "p95_ingestion_latency_ms": 39.729,
+  "p99_ingestion_latency_ms": 39.897,
+  "duration_ms": 63.701,
+  "payload_bytes": 1024
+}

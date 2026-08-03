@@ -1,0 +1,14 @@
+{
+  "profile": "success-e2e",
+  "events": 100,
+  "successful": 100,
+  "failed": 0,
+  "ingestion_throughput_per_second": 1173.6710376132226,
+  "delivery_throughput_per_second": 163.91819134188833,
+  "median_ingestion_latency_ms": 11.46,
+  "p95_ingestion_latency_ms": 43.643,
+  "p99_ingestion_latency_ms": 45.496,
+  "successful_delivery_rate": 1,
+  "duration_ms": 695.263,
+  "payload_bytes": 1024
+}

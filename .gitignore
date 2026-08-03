@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+bin/
+*.log
+benchmarks/results/*.tmp
+benchmarks/results/incomplete-*
+.DS_Store
