@@ -35,7 +35,7 @@ func testRequest(url string) delivery.Request {
 		EventID:       uuid.New(),
 		DeliveryID:    uuid.New(),
 		Attempt:       2,
-		Secret:        []byte("whsec_unit_test_secret_value_1234"),
+		Secret:        []byte("unit-test-signing-key-1234"),
 		CorrelationID: "corr-123",
 	}
 }

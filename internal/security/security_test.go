@@ -292,7 +292,7 @@ func TestCipherRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCipher: %v", err)
 	}
-	plaintext := []byte("whsec_abcdefghijklmnopqrstuvwxyz")
+	plaintext := []byte("encryption round-trip fixture")
 
 	blob, err := c.Encrypt(plaintext)
 	if err != nil {
@@ -321,7 +321,7 @@ func TestCipherUsesFreshNonce(t *testing.T) {
 
 func TestCipherRejectsTamperedCiphertext(t *testing.T) {
 	c, _ := security.NewCipher(testKey())
-	blob, _ := c.Encrypt([]byte("whsec_secret"))
+	blob, _ := c.Encrypt([]byte("encrypted value fixture"))
 
 	tampered := make([]byte, len(blob))
 	copy(tampered, blob)

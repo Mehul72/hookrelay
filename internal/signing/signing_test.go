@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	secret = []byte("whsec_test_secret_value_0123456789")
+	secret = []byte("unit-test-signing-key-0123456789")
 	body   = []byte(`{"id":"evt_1","type":"invoice.paid","data":{"amount":4200}}`)
 	ts     = int64(1754212345)
 )
