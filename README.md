@@ -1,5 +1,7 @@
 # HookRelay
 
+[Engineering write-up by Mehul Fursule](https://www.mehulfursule.com/work/hookrelay)
+
 HookRelay is a multi-tenant webhook delivery platform built to make failure behavior explicit. An API transaction stores an event, its delivery, and a Kafka outbox record together; workers then deliver signed requests with durable retries, leases, distributed rate limits, dead letters, and controlled replay.
 
 The guarantee is **at least once**, not exactly once. The system prevents silent loss across its own PostgreSQL/Kafka boundary, but a receiver can process a request immediately before a worker crashes. Receivers therefore must deduplicate on `X-HookRelay-Delivery-ID`.
